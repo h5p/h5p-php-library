@@ -384,8 +384,11 @@ H5P.init = function (target) {
 
     const contentId = $iframe.data('content-id');
     const contentData = H5PIntegration.contents['cid-' + contentId];
-    const contentLanguage = contentData && contentData.metadata && contentData.metadata.defaultLanguage
+    let contentLanguage = contentData && contentData.metadata && contentData.metadata.defaultLanguage
       ? contentData.metadata.defaultLanguage : 'en';
+    if (typeof contentLanguage !== 'string' || !/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/.test(contentLanguage)) {
+      contentLanguage = 'en';
+    }
 
     const writeDocument = function () {
       iframe.contentDocument.open();
