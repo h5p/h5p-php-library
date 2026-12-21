@@ -960,10 +960,12 @@ H5P.newRunnable = function (library, contentId, $attachTo, skipResize, extras) {
     extras.metadata = library.metadata;
   }
 
-  // Makes all H5P libraries extend H5P.ContentType:
-  var standalone = extras.standalone || false;
-  // This order makes it possible for an H5P library to override H5P.ContentType functions!
-  constructor.prototype = H5P.jQuery.extend({}, H5P.ContentType(standalone).prototype, constructor.prototype);
+  if (Object.getOwnPropertyDescriptor(constructor, 'prototype').writable) { // Prevent overwriting prototype in native ES classes
+    // Makes all H5P libraries extend H5P.ContentType:
+    var standalone = extras.standalone || false;
+    // This order makes it possible for an H5P library to override H5P.ContentType functions!
+    constructor.prototype = H5P.jQuery.extend({}, H5P.ContentType(standalone).prototype, constructor.prototype);
+  }
 
   var instance;
   // Some old library versions have their own custom third parameter.
@@ -2886,7 +2888,7 @@ H5P.createTitle = function (rawTitle, maxLength) {
   };
 
   // Init H5P when page is fully loadded
-  $(document).ready(function () {
+  document.addEventListener('DOMContentLoaded', function () {
 
     window.addEventListener('storage', function (event) {
       // Pick up clipboard changes from other tabs
