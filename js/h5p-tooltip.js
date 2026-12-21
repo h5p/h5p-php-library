@@ -310,20 +310,23 @@ H5P.Tooltip = (function () {
       hideTooltip({ type: 'click' });
     };
 
+    const listenerController = new AbortController();
+    const listenerOptions = { signal: listenerController.signal };
+
     // Add event listeners to triggeringElement
-    triggeringElement.addEventListener('mouseenter', showTooltip);
+    triggeringElement.addEventListener('mouseenter', showTooltip, listenerOptions);
     triggeringElement.addEventListener('mouseleave', (event) => {
       triggerMouseLeaveTimer = setTimeout(() => {
         hideTooltip(event);
       }, 1);
-    });
+    }, listenerOptions);
     triggeringElement.addEventListener('focusin', (event) => {
       if (!usingMouse) {
         showTooltip(event);
       }
-    });
-    triggeringElement.addEventListener('focusout', hideTooltip);
-    triggeringElement.addEventListener('click', hideTooltip);
+    }, listenerOptions);
+    triggeringElement.addEventListener('focusout', hideTooltip, listenerOptions);
+    triggeringElement.addEventListener('click', hideTooltip, listenerOptions);
     tooltip.addEventListener('mouseenter', () => {
       clearTimeout(triggerMouseLeaveTimer);
       clearTimeout(hideTooltipTimer);
@@ -369,10 +372,23 @@ H5P.Tooltip = (function () {
     };
 
     /**
-     * Remove tooltip
+     * Remove tooltip including all listeners, timers and references to it.
      */
     this.remove = function () {
       this.observer?.disconnect();
+
+      clearTimeout(showTooltipTimer);
+      clearTimeout(hideTooltipTimer);
+      clearTimeout(triggerMouseLeaveTimer);
+
+      listenerController.abort();
+      document.body.removeEventListener('keydown', hideOnEscape, true);
+      document.removeEventListener('scroll', hideOnScroll, true);
+
+      if (triggeringElement.getAttribute('aria-describedby') === tooltipId) {
+        triggeringElement.removeAttribute('aria-describedby');
+      }
+
       tooltip.remove();
     };
 
