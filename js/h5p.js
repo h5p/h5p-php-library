@@ -428,39 +428,65 @@ H5P.init = function (target) {
 };
 
 /**
- * Loop through assets for iframe content and create a set of tags for head.
+ * Script URL or descriptor object accepted in H5P script lists.
  *
- * @private
- * @param {number} contentId
- * @returns {string} HTML
+ * @typedef {string | { src: string, type?: 'module' | 'classic' }} H5PScriptEntry
+ */
+
+/**
+ * Builds the HTML tags injected into an H5P content iframe's `<head>`.
+ *
+ * Includes the base target tag, core and content stylesheets, inline
+ * integration bootstrap, and core and content classic or ES module scripts.
+ *
+ * @param {number | string} contentId Content identifier used to look up `cid-${contentId}` in `H5PIntegration.contents`.
+ * @returns {string} Concatenated HTML string for the iframe `<head>`.
  */
 H5P.getHeadTags = function (contentId) {
-  var createStyleTags = function (styles) {
-    var tags = '';
-    for (var i = 0; i < styles.length; i++) {
-      tags += '<link rel="stylesheet" href="' + styles[i] + '">';
+  /**
+   * @param {string[]} styles
+   * @returns {string[]}
+   */
+  const createStyleTags = (styles) => {
+    if (!Array.isArray(styles)) {
+      return [];
     }
-    return tags;
+
+    return styles.flatMap((href) => {
+      return typeof href !== 'string' || !href ? [] : [`<link rel="stylesheet" href="${href}">`];
+    });
   };
 
-  var createScriptTags = function (scripts) {
-    if (!scripts || !Array.isArray(scripts)) {
-      return '';
+  /**
+   * @param {H5PScriptEntry[] | undefined} scripts
+   * @returns {string[]}
+   */
+  const createScriptTags = (scripts) => {
+    if (!Array.isArray(scripts)) {
+      return [];
     }
 
-    var tags = '';
-    for (var i = 0; i < scripts.length; i++) {
-      tags += '<script src="' + scripts[i] + '"></script>';
-    }
-    return tags;
+    return scripts.flatMap((entry) => {
+      const src = typeof entry === 'string' ? entry : entry?.src;
+      if (typeof src !== 'string' || !src) {
+        return [];
+      }
+
+      const attr = entry?.type === 'module' ? ' type="module"' : ' defer';
+      return [`<script src="${src}"${attr}></script>`];
+    });
   };
 
-  return '<base target="_parent">' +
-         createStyleTags(H5PIntegration.core.styles) +
-         createStyleTags(H5PIntegration.contents['cid-' + contentId].styles) +
-         createScriptTags(H5PIntegration.core.scripts) +
-         createScriptTags(H5PIntegration.contents['cid-' + contentId].scripts) +
-         '<script>H5PIntegration = window.parent.H5PIntegration; var H5P = H5P || {}; H5P.externalEmbed = false;</script>';
+  const content = H5PIntegration?.contents?.[`cid-${contentId}`];
+
+  return [
+    '<base target="_parent">',
+    ...createStyleTags(H5PIntegration?.core?.styles),
+    ...createStyleTags(content?.styles),
+    '<script>window.H5PIntegration = window.parent.H5PIntegration; var H5P = H5P || {}; H5P.externalEmbed = false;</script>',
+    ...createScriptTags(H5PIntegration?.core?.scripts),
+    ...createScriptTags(content?.scripts),
+  ].join('');
 };
 
 /**

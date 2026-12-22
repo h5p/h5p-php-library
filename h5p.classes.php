@@ -1696,6 +1696,24 @@ class H5PStorage {
       // Save library folder
       $this->h5pC->fs->saveLibrary($library);
 
+      // Stripe away file object properties that we do not want to store
+      if (isset($library['preloadedJs'])) {
+        foreach ($library['preloadedJs'] as &$file) {
+          $rawType = isset($file['type']) && is_string($file['type']) ? strtolower(trim($file['type'])) : '';
+          $file = array(
+            'path' => $file['path'],
+            'type' => $rawType === 'module' ? 'module' : 'classic',
+          );
+        }
+      }
+      if (isset($library['preloadedCss'])) {
+        foreach ($library['preloadedCss'] as &$file) {
+          $file = array(
+            'path' => $file['path'],
+          );
+        }
+      }
+
       // Update our DB
       $this->h5pF->saveLibraryData($library, $new);
 
@@ -2519,11 +2537,20 @@ class H5PCore {
     if ($type === 'preloadedCss' && (isset($dependency['dropCss']) && $dependency['dropCss'] === '1')) {
       return;
     }
+
     foreach ($dependency[$type] as $file) {
-      $assets[] = (object) array(
-        'path' => $prefix . '/' . $dependency['path'] . '/' . trim(is_array($file) ? $file['path'] : $file),
-        'version' => $dependency['version']
+      $filePath = is_array($file) ? $file['path'] : $file;
+      $asset = (object) array(
+        'path' => $prefix . '/' . $dependency['path'] . '/' . trim($filePath),
+        'version' => $dependency['version'],
       );
+
+      if ($type === 'preloadedJs') {
+        $rawType = is_array($file) && isset($file['type']) && is_string($file['type']) ? strtolower(trim($file['type'])) : '';
+        $asset->type = $rawType === 'module' ? 'module' : 'classic';
+      }
+
+      $assets[] = $asset;
     }
   }
 
@@ -2549,7 +2576,7 @@ class H5PCore {
         $url .= $asset->version;
       }
 
-      $urls[] = $url;
+      $urls[] = !empty($asset->type) && $asset->type === 'module' ? ['src' => $url . 'esm', 'type' => $asset->type] : $url;
     }
 
     return $urls;
@@ -2590,8 +2617,8 @@ class H5PCore {
     foreach ($dependencies as $dependency) {
       if (isset($dependency['path']) === FALSE) {
         $dependency['path'] = $this->getDependencyPath($dependency);
-        $dependency['preloadedJs'] = explode(',', $dependency['preloadedJs']);
-        $dependency['preloadedCss'] = explode(',', $dependency['preloadedCss']);
+        $dependency['preloadedJs'] = self::parseFileList($dependency['preloadedJs']);
+        $dependency['preloadedCss'] = self::parseFileList($dependency['preloadedCss']);
       }
       if ($this->h5pF->isInDevMode()) {
         $dependency['version'] = "?ver={$dependency['updatedAt']}";
@@ -2612,6 +2639,46 @@ class H5PCore {
     }
 
     return $files;
+  }
+
+  /**
+   * Supports parsing storing file lists (preloadedJs, preloadedCss) in both the legacy CSV format and the JSON syntax.
+   *
+   * JSON format: [{"path":"dist/main.js","type":"module"}]
+   * Legacy CSV format: "scripts/a.js, scripts/b.js"
+   */
+  private static function parseFileList(?string $raw): array {
+    $raw = trim((string) $raw);
+    if ($raw === '') {
+      return [];
+    }
+
+    if ($raw[0] === '[') {  // Assume JSON
+      $decoded = json_decode($raw, true);
+      if (is_array($decoded)) {
+        return array_values(array_filter(array_map(function ($item) {
+          if (is_string($item) && trim($item) !== '') {
+            return ['path' => trim($item), 'type' => 'classic'];
+          }
+          if (is_array($item) && isset($item['path']) && is_string($item['path']) && trim($item['path']) !== '') {
+            $rawType = isset($item['type']) && is_string($item['type'])
+              ? strtolower(trim($item['type']))
+              : '';
+            return [
+              'path' => trim($item['path']),
+              'type' => $rawType === 'module' ? 'module' : 'classic',
+            ];
+          }
+          return null;
+        }, $decoded)));
+      }
+    }
+
+    // Legacy CSV format
+    return array_values(array_filter(array_map(function ($path) {
+      $path = trim($path);
+      return $path !== '' ? ['path' => $path, 'type' => 'classic'] : null;
+    }, explode(',', $raw))));
   }
 
   /**
